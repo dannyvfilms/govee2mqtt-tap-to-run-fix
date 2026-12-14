@@ -1,0 +1,58 @@
+diff --git a/src/hass_mqtt/select.rs b/src/hass_mqtt/select.rs
+index 00c6ed1..50107da 100644
+--- a/src/hass_mqtt/select.rs
++++ b/src/hass_mqtt/select.rs
+@@ -107,7 +107,13 @@ pub struct SceneModeSelect {
+ 
+ impl SceneModeSelect {
+     pub async fn new(device: &ServiceDevice, state: &StateHandle) -> anyhow::Result<Option<Self>> {
+-        let scenes = state.device_list_scenes(device).await?;
++        let scenes = match state.device_list_scenes(device).await {
++            Ok(scenes) => scenes,
++            Err(err) => {
++                log::warn!("SceneModeSelect for {device}: unable to list scenes, skipping: {err:#}");
++                return Ok(None);
++            }
++        };
+         if scenes.is_empty() {
+             return Ok(None);
+         }
+diff --git a/src/platform_api.rs b/src/platform_api.rs
+index 2c64b74..569780a 100644
+--- a/src/platform_api.rs
++++ b/src/platform_api.rs
+@@ -229,8 +229,32 @@ impl GoveeApiClient {
+     ) -> anyhow::Result<Vec<DeviceCapability>> {
+         let mut result = vec![];
+ 
+-        let scene_caps = self.get_device_scenes(device).await?;
+-        let diy_caps = self.get_device_diy_scenes(device).await?;
++        // Some devices returned by the platform API (e.g. GeneralGroup
++        // groupings) are rejected by the scenes endpoints with
++        // "400 devices not exist". Treat that as "no scenes" instead of
++        // failing the whole registration.
++        let scene_caps = match self.get_device_scenes(device).await {
++            Ok(caps) => caps,
++            Err(err) => {
++                log::warn!(
++                    "get_scene_caps(sku={} device={}): get_device_scenes failed, treating as no scenes: {err:#}",
++                    device.sku,
++                    device.device
++                );
++                vec![]
++            }
++        };
++        let diy_caps = match self.get_device_diy_scenes(device).await {
++            Ok(caps) => caps,
++            Err(err) => {
++                log::warn!(
++                    "get_scene_caps(sku={} device={}): get_device_diy_scenes failed, treating as no scenes: {err:#}",
++                    device.sku,
++                    device.device
++                );
++                vec![]
++            }
++        };
+         let undoc_caps =
+             match GoveeUndocumentedApi::synthesize_platform_api_scene_list(&device.sku).await {
+                 Ok(caps) => caps,

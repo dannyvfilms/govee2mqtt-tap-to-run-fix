@@ -10,7 +10,9 @@ WORKDIR /src
 RUN git clone https://github.com/wez/govee2mqtt.git . \
     && git checkout 6f5a844
 COPY tap-to-run-account-token.patch /tmp/
+COPY generalgroup-scenes-tolerance.patch /tmp/
 RUN git apply /tmp/tap-to-run-account-token.patch \
+    && git apply /tmp/generalgroup-scenes-tolerance.patch \
     && git diff --stat
 RUN cargo build --release --bin govee
 
